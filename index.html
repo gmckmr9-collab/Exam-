@@ -1,0 +1,2431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PYQ Vault — Smart PDF Question Extractor & Chapter Sorter</title>
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PYQ Vault" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    body {
+      font-family: var(--font-sans);
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .dropzone-active {
+      border-color: #4f46e5 !important;
+      background-color: #eef2ff !important;
+    }
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeSlideIn 0.25s ease-out forwards;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="layers" class="w-5 h-5"></i>
+        </div>
+        <div class="leading-tight">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900">PYQ Vault</h1>
+          <p class="text-[11px] text-slate-500 hidden sm:block">PDF Extractor &rarr; Exam Type &rarr; Chapter &amp; Topics</p>
+        </div>
+      </div>
+
+      <!-- View Switcher Tabs -->
+      <nav class="flex items-center bg-slate-100 p-1 rounded-xl gap-1" aria-label="Main views">
+        <button id="tab-upload" type="button" class="nav-tab px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5">
+          <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+          <span>Upload<span class="hidden sm:inline"> &amp; Sort</span></span>
+        </button>
+        <button id="tab-library" type="button" class="nav-tab px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5">
+          <i data-lucide="book-open" class="w-4 h-4"></i>
+          <span>Library</span>
+          <span id="nav-q-count" class="ml-0.5 px-1.5 py-0.5 text-[11px] rounded-full bg-indigo-100 text-indigo-700 font-semibold">0</span>
+        </button>
+        <button id="tab-analytics" type="button" class="nav-tab px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Analytics</span>
+          <span class="sm:hidden">Stats</span>
+        </button>
+      </nav>
+
+      <!-- Utility Actions -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btn-install-app" type="button" title="Install as Mobile / Desktop App" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition-colors inline-flex items-center gap-1.5">
+          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Install App</span>
+        </button>
+        <button id="btn-import-json" type="button" title="Import JSON backup" class="p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors">
+          <i data-lucide="folder-input" class="w-4 h-4"></i>
+        </button>
+        <input id="input-import-json" type="file" accept=".json" class="hidden" />
+        <button id="btn-export-json" type="button" title="Export JSON backup" class="p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors">
+          <i data-lucide="download" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-clear-all" type="button" title="Clear all data" class="p-2 rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition-colors">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 pb-24 sm:pb-8">
+    <!-- ========================================================= -->
+    <!-- VIEW 1: UPLOAD & AUTO-SORT PIPELINE                       -->
+    <!-- ========================================================= -->
+    <section id="view-upload" class="space-y-6 animate-fade-in">
+      <!-- 3-Step Visual Pipeline Banner -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Automatic PYQ Sorting Pipeline</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Upload as many PYQ PDFs as you want. Every question is extracted, routed to its Exam Type first, then placed in its Subject, Chapter &amp; Topic.</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="btn-load-demo" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition-colors flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              Load Demo PYQ Batch
+            </button>
+            <button id="btn-open-paste" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors flex items-center gap-1.5">
+              <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+              Paste Text
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0">1</div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-semibold text-slate-900">Extract Questions</h3>
+                <span id="pipe-pdfs-count" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">0 PDFs</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">Reads every page, splits numbered questions, options (A–D), and answers.</p>
+            </div>
+          </div>
+
+          <div class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="w-8 h-8 rounded-lg bg-violet-600 text-white font-bold text-sm flex items-center justify-center shrink-0">2</div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-semibold text-slate-900">Route to Exam Type</h3>
+                <span id="pipe-exams-count" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">0 Exams</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">First assigns each question to SSC Steno, CGL, UPSC, RRB, Banking, IGNOU, or Custom.</p>
+            </div>
+          </div>
+
+          <div class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white font-bold text-sm flex items-center justify-center shrink-0">3</div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-semibold text-slate-900">Place in Chapter &amp; Topic</h3>
+                <span id="pipe-topics-count" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">0 Topics</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">Divides into Subject &rarr; Chapter &rarr; Topic shelves and removes duplicates.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Upload Card + Options -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <!-- Exam Routing Pre-setting -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-4 border-b border-slate-100">
+              <div class="flex items-center gap-2">
+                <i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-600"></i>
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-600">Step 1 Exam Routing</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="upload-exam-override" class="text-xs sm:text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="AUTO">Auto-Detect Exam Type from PDF</option>
+                </select>
+                <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+                  <input id="toggle-dedupe" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                  <span>Skip duplicates</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Drag & Drop Zone -->
+            <div id="pdf-dropzone" class="border-2 border-dashed border-slate-300 rounded-2xl p-8 text-center transition-all cursor-pointer hover:border-indigo-400 hover:bg-slate-50/80">
+              <input id="pdf-file-input" type="file" accept=".pdf,.txt" multiple class="hidden" />
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
+                <i data-lucide="file-up" class="w-7 h-7"></i>
+              </div>
+              <h3 class="text-base font-bold text-slate-900">Drop your PYQ PDFs here</h3>
+              <p class="text-xs sm:text-sm text-slate-500 mt-1 max-w-md mx-auto">
+                Select 1, 10, or 50+ PDFs at once. Everything runs right in your browser—no file limit.
+              </p>
+              <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button id="btn-choose-pdfs" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-colors inline-flex items-center gap-2">
+                  <i data-lucide="folder-open" class="w-4 h-4"></i>
+                  Choose PDF Files
+                </button>
+                <span class="text-xs text-slate-400">Supports text-based .PDF &amp; .TXT</span>
+              </div>
+            </div>
+
+            <!-- Active Processing Progress Bar -->
+            <div id="processing-banner" class="hidden mt-4 p-4 rounded-xl bg-indigo-50 border border-indigo-200">
+              <div class="flex items-center justify-between text-xs font-semibold text-indigo-900 mb-1.5">
+                <span id="processing-status-text" class="flex items-center gap-2">
+                  <span class="inline-block w-2 h-2 rounded-full bg-indigo-600 animate-ping"></span>
+                  Extracting PDF...
+                </span>
+                <span id="processing-pct">0%</span>
+              </div>
+              <div class="w-full h-2 bg-indigo-200/70 rounded-full overflow-hidden">
+                <div id="processing-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-200" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Uploaded PDFs History -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="files" class="w-4 h-4 text-slate-500"></i>
+                Processed PDFs &amp; Batches
+              </h3>
+              <span id="pdf-history-count" class="text-xs text-slate-500">0 files</span>
+            </div>
+            <div id="pdf-history-list" class="space-y-2 max-h-72 overflow-y-auto scrollbar-thin pr-1"></div>
+          </div>
+        </div>
+
+        <!-- Live Sorting Stream (Right Column) -->
+        <div class="lg:col-span-5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm h-full flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <i data-lucide="git-branch" class="w-4 h-4 text-emerald-600"></i>
+                  Live Sorting Feed
+                </h3>
+                <p class="text-xs text-slate-500">See how each question is routed step by step</p>
+              </div>
+              <button id="btn-go-library" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1">
+                Open Library
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div id="sorting-feed-list" class="space-y-2.5 flex-1 max-h-[460px] overflow-y-auto scrollbar-thin pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 2: EXAM LIBRARY (STAGE 1 -> STAGE 2 EXPLORER)        -->
+    <!-- ========================================================= -->
+    <section id="view-library" class="hidden space-y-5 animate-fade-in">
+      <!-- STAGE 1: EXAM TYPE BAR -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm no-print">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-violet-100 text-violet-700 text-[11px] font-bold uppercase tracking-wide">Stage 1</span>
+            <h2 class="text-sm font-bold text-slate-900">Select Exam Type</h2>
+          </div>
+          <button id="btn-add-exam" type="button" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors inline-flex items-center gap-1">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            Add Exam
+          </button>
+        </div>
+        <div id="exam-pills-bar" class="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin"></div>
+      </div>
+
+      <!-- STAGE 2: CHAPTERS & TOPICS TREE + QUESTIONS LIST -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Left Sidebar: Subject -> Chapter -> Topic Tree -->
+        <aside class="lg:col-span-4 xl:col-span-3 bg-white rounded-2xl border border-slate-200 p-4 shadow-sm lg:sticky lg:top-20 no-print">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[11px] font-bold uppercase tracking-wide">Stage 2</span>
+              <h3 class="text-sm font-bold text-slate-900">Chapters &amp; Topics</h3>
+            </div>
+            <button id="btn-reset-tree-filter" type="button" class="text-[11px] font-semibold text-indigo-600 hover:underline hidden">Reset</button>
+          </div>
+          <div id="chapter-tree-container" class="space-y-1.5 max-h-[65vh] overflow-y-auto scrollbar-thin pr-1"></div>
+        </aside>
+
+        <!-- Right Main Area: Question Cards -->
+        <div class="lg:col-span-8 xl:col-span-9 space-y-4">
+          <!-- Filter & Export Toolbar -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3 no-print">
+            <!-- Active Path Breadcrumb -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="active-breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-700"></div>
+              <div class="flex items-center gap-1.5">
+                <button id="btn-export-csv" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors inline-flex items-center gap-1">
+                  <i data-lucide="table" class="w-3.5 h-3.5"></i>
+                  CSV
+                </button>
+                <button id="btn-print-sheet" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors inline-flex items-center gap-1">
+                  <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                  Print
+                </button>
+              </div>
+            </div>
+
+            <!-- Search & Quick Filters -->
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <div class="relative flex-1">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input id="library-search" type="text" placeholder="Search questions, keywords, topics, or PDF filename..." class="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white transition-colors" />
+              </div>
+              <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <button data-qfilter="all" type="button" class="qfilter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap">All</button>
+                <button data-qfilter="bookmarked" type="button" class="qfilter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap">Starred</button>
+                <button data-qfilter="unrevised" type="button" class="qfilter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap">To Revise</button>
+                <button data-qfilter="revised" type="button" class="qfilter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap">Revised</button>
+                <button data-qfilter="review" type="button" class="qfilter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap">Needs Review</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Questions Container -->
+          <div id="questions-list" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 3: WEIGHTAGE ANALYTICS                               -->
+    <!-- ========================================================= -->
+    <section id="view-analytics" class="hidden space-y-6 animate-fade-in">
+      <!-- KPI Row -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Total Questions</p>
+          <p id="stat-total-q" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">PDFs Processed</p>
+          <p id="stat-total-pdf" class="text-2xl font-bold text-indigo-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Exam Types</p>
+          <p id="stat-total-exams" class="text-2xl font-bold text-violet-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Chapters Covered</p>
+          <p id="stat-total-chapters" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm col-span-2 lg:col-span-1">
+          <p class="text-xs font-medium text-slate-500">Revision Progress</p>
+          <p id="stat-revised-pct" class="text-2xl font-bold text-amber-600 mt-1">0%</p>
+        </div>
+      </div>
+
+      <!-- Charts Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-900 mb-1">Questions by Exam Type</h3>
+          <p class="text-xs text-slate-500 mb-4">Distribution across Stage 1 exam buckets</p>
+          <div class="relative h-72">
+            <canvas id="chart-exams"></canvas>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-900 mb-1">Top Chapters by PYQ Frequency</h3>
+          <p class="text-xs text-slate-500 mb-4">Highest-yield chapters from your uploaded PDFs</p>
+          <div class="relative h-72">
+            <canvas id="chart-chapters"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detailed Chapter Breakdown Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-slate-900">Chapter &amp; Topic Weightage Breakdown</h3>
+          <span class="text-xs text-slate-500">Click any row to study those questions</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                <th class="py-2.5 px-3">Exam Type</th>
+                <th class="py-2.5 px-3">Subject</th>
+                <th class="py-2.5 px-3">Chapter</th>
+                <th class="py-2.5 px-3 text-right">Questions</th>
+                <th class="py-2.5 px-3 text-right">Share</th>
+                <th class="py-2.5 px-3 text-right">Revised</th>
+              </tr>
+            </thead>
+            <tbody id="analytics-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- MODALS                                                    -->
+  <!-- ========================================================= -->
+
+  <!-- Modal 1: Paste PYQ Text -->
+  <div id="modal-paste" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Paste PYQ Text Directly</h3>
+          <p class="text-xs text-slate-500">Useful for scanned PDFs or copied question papers</p>
+        </div>
+        <button data-close-modal="modal-paste" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Source Label / Paper Name</label>
+          <input id="paste-source-name" type="text" value="Pasted_PYQ_Set.txt" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Exam Type</label>
+          <select id="paste-exam-select" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+            <option value="AUTO">Auto-Detect Exam Type</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Questions Text</label>
+        <textarea id="paste-textarea" rows="8" placeholder="Q.1 Select the most appropriate synonym of the word 'Benevolent'.&#10;(a) Kind&#10;(b) Cruel&#10;(c) Greedy&#10;(d) Lazy&#10;Ans: (a)" class="w-full p-3 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"></textarea>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button data-close-modal="modal-paste" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+        <button id="btn-process-paste" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">Extract &amp; Sort</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Edit / Reassign Question -->
+  <div id="modal-edit" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Edit &amp; Reassign Question</h3>
+        <button data-close-modal="modal-edit" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <input id="edit-q-id" type="hidden" />
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Stage 1: Exam Type</label>
+          <select id="edit-q-exam" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Subject</label>
+          <input id="edit-q-subject" type="text" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Chapter</label>
+          <input id="edit-q-chapter" type="text" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Topic</label>
+          <input id="edit-q-topic" type="text" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Question Stem</label>
+        <textarea id="edit-q-text" rows="3" class="w-full p-3 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Answer / Notes</label>
+        <input id="edit-q-answer" type="text" placeholder="e.g. (a) Article 32 — Right to Constitutional Remedies" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button data-close-modal="modal-edit" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+        <button id="btn-save-edit" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Add Custom Exam Type -->
+  <div id="modal-add-exam" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Add Custom Exam Type</h3>
+        <button data-close-modal="modal-add-exam" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Exam Name</label>
+        <input id="new-exam-name" type="text" placeholder="e.g. BPSC TRE, Bihar Police, CUET PG" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Auto-Detection Keywords (comma separated)</label>
+        <input id="new-exam-keywords" type="text" placeholder="e.g. bpsc, bihar public service, tre" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div class="flex justify-end gap-2">
+        <button data-close-modal="modal-add-exam" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+        <button id="btn-confirm-add-exam" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">Add Exam Type</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Confirm Clear All -->
+  <div id="modal-clear" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-xl space-y-4">
+      <div class="flex items-center gap-3 text-rose-600">
+        <div class="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <h3 class="text-base font-bold text-slate-900">Clear Entire PYQ Vault?</h3>
+      </div>
+      <p class="text-sm text-slate-600">This removes all extracted questions and PDF logs from your browser storage. You can export a JSON backup first if you want to keep them.</p>
+      <div class="flex justify-end gap-2">
+        <button data-close-modal="modal-clear" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+        <button id="btn-confirm-clear" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white">Clear All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile App Bottom Navigation Bar -->
+  <nav class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-2 py-1.5 flex items-center justify-around shadow-lg no-print" aria-label="Mobile app navigation">
+    <button id="mob-tab-upload" type="button" class="mob-tab flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-semibold transition-colors">
+      <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+      <span>Upload</span>
+    </button>
+    <button id="mob-tab-library" type="button" class="mob-tab flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-semibold transition-colors relative">
+      <i data-lucide="book-open" class="w-5 h-5"></i>
+      <span>Library</span>
+      <span id="mob-q-count" class="absolute -top-0.5 right-1 px-1.5 py-0.2 text-[10px] rounded-full bg-indigo-600 text-white font-bold">0</span>
+    </button>
+    <button id="mob-tab-analytics" type="button" class="mob-tab flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-semibold transition-colors">
+      <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+      <span>Stats</span>
+    </button>
+    <button id="mob-btn-install" type="button" class="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-semibold text-indigo-600">
+      <i data-lucide="smartphone" class="w-5 h-5"></i>
+      <span>Get App</span>
+    </button>
+  </nav>
+
+  <!-- Modal 5: Install as App (Android / iOS / Desktop / APK) -->
+  <div id="modal-install" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
+            <i data-lucide="smartphone" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Install PYQ Vault App</h3>
+            <p class="text-xs text-slate-500">Use full-screen on Android, iPhone, or PC</p>
+          </div>
+        </div>
+        <button data-close-modal="modal-install" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <button id="btn-trigger-pwa-install" type="button" class="hidden w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm flex items-center justify-center gap-2">
+        <i data-lucide="download" class="w-4 h-4"></i>
+        Install Now (1-Tap)
+      </button>
+
+      <div class="space-y-2.5 text-xs text-slate-700">
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <p class="font-bold text-slate-900 mb-1">Android (Chrome)</p>
+          <p>Host the downloaded <span class="font-semibold">pyq_vault_app.zip</span> folder (e.g. Netlify Drop or GitHub Pages), open the URL in Chrome, tap the <span class="font-semibold">3-dot menu &rarr; Add to Home screen &rarr; Install</span>.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <p class="font-bold text-slate-900 mb-1">iPhone / iPad (Safari)</p>
+          <p>Open your hosted URL in Safari, tap the <span class="font-semibold">Share</span> icon, and tap <span class="font-semibold">Add to Home Screen</span>.</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <p class="font-bold text-slate-900 mb-1">Want an Android .APK file?</p>
+          <p>Paste your hosted PWA URL into <span class="font-semibold">PWABuilder.com</span> and click <span class="font-semibold">Package for Android</span> to download a ready-to-install APK.</p>
+        </div>
+      </div>
+
+      <div class="flex justify-end">
+        <button data-close-modal="modal-install" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Configure PDF.js worker
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      const STORAGE_KEY = 'pyq_vault_state_v1';
+
+      // =====================================================================
+      // 1. EXAM TYPE DEFINITIONS (STAGE 1 ROUTER)
+      // =====================================================================
+      const DEFAULT_EXAMS = [
+        {
+          id: 'SSC Stenographer',
+          label: 'SSC Stenographer',
+          color: 'indigo',
+          keywords: ['stenographer', 'steno', 'grade c', 'grade d', 'grade \'c\'', 'grade \'d\'', 'ssc steno']
+        },
+        {
+          id: 'SSC CGL / CHSL',
+          label: 'SSC CGL / CHSL',
+          color: 'blue',
+          keywords: ['ssc cgl', 'ssc chsl', 'ssc mts', 'combined graduate', 'combined higher secondary', 'tier-i', 'tier-ii', 'cpo', 'staff selection']
+        },
+        {
+          id: 'UPSC / State PSC',
+          label: 'UPSC / State PSC',
+          color: 'violet',
+          keywords: ['upsc', 'civil services', 'ias', 'bpsc', 'uppsc', 'pcs', 'prelims', 'state psc', 'consider the following statements']
+        },
+        {
+          id: 'Railways (RRB)',
+          label: 'Railways (RRB)',
+          color: 'cyan',
+          keywords: ['rrb', 'ntpc', 'group d', 'alp', 'railway recruitment', 'rpf']
+        },
+        {
+          id: 'Banking (IBPS/SBI)',
+          label: 'Banking (IBPS/SBI)',
+          color: 'teal',
+          keywords: ['ibps', 'sbi po', 'sbi clerk', 'rbi', 'nabard', 'banking awareness', 'seating arrangement']
+        },
+        {
+          id: 'IGNOU / University',
+          label: 'IGNOU / University',
+          color: 'amber',
+          keywords: ['ignou', 'term-end', 'bpag', 'bag', 'ba ', 'ma ', 'university', 'answer any five', 'discuss in detail', 'short note on', 'disaster management']
+        },
+        {
+          id: 'General / Other',
+          label: 'General / Other',
+          color: 'slate',
+          keywords: []
+        }
+      ];
+
+      // =====================================================================
+      // 2. SUBJECT -> CHAPTER -> TOPIC TAXONOMY (STAGE 2 CLASSIFIER)
+      // =====================================================================
+      const TAXONOMY_RULES = [
+        // --- ENGLISH LANGUAGE & COMPREHENSION ---
+        {
+          subject: 'English Language',
+          chapter: 'Vocabulary',
+          topic: 'Synonyms & Antonyms',
+          keywords: ['synonym', 'antonym', 'nearest in meaning', 'opposite in meaning', 'similar in meaning', 'closest in meaning']
+        },
+        {
+          subject: 'English Language',
+          chapter: 'Vocabulary',
+          topic: 'Idioms & Phrases',
+          keywords: ['idiom', 'phrase', 'proverb', 'meaning of the given idiom', 'bold idiom', 'underlined idiom']
+        },
+        {
+          subject: 'English Language',
+          chapter: 'Vocabulary',
+          topic: 'One-Word Substitution',
+          keywords: ['one-word', 'one word substitute', 'substitute the given group of words', 'group of words']
+        },
+        {
+          subject: 'English Language',
+          chapter: 'Vocabulary',
+          topic: 'Spelling Correction',
+          keywords: ['correctly spelt', 'incorrectly spelt', 'wrongly spelt', 'misspelt', 'spelling']
+        },
+        {
+          subject: 'English Language',
+          chapter: 'Grammar & Usage',
+          topic: 'Active & Passive Voice',
+          keywords: ['passive voice', 'active voice', 'passive form', 'active form', 'voice of the given sentence']
+        },
+        {
+          subject: 'English Language',
+          chapter: 'Grammar & Usage',
+          topic: 'Direct & Indirect Speech',
+          keywords: ['indirect speech', 'direct speech', 'indirect form', 'direct form', 'narration', 'reported speech']
+        },
+        {
+          subject: 'English Language',
+          chapter: 'Grammar & Usage',
+          topic: 'Error Spotting & Improvement',
+          keywords: ['grammatical error', 'contains an error', 'no error', 'segment in the sentence', 'improve the underlined', 'sentence improvement', 'no substitution required', 'fill in the blank']
+        },
+        {
+          subject: 'English Language',
+          chapter: 'Reading & Structure',
+          topic: 'Cloze Test & Comprehension',
+          keywords: ['cloze', 'passage', 'blank no', 'comprehension', 'according to the passage', 'author of the passage']
+        },
+        {
+          subject: 'English Language',
+          chapter: 'Reading & Structure',
+          topic: 'Para Jumbles (PQRS)',
+          keywords: ['jumbled', 'rearrange', 'meaningful paragraph', 'correct order', 'pqrs', 'abcd']
+        },
+
+        // --- GENERAL INTELLIGENCE & REASONING ---
+        {
+          subject: 'Reasoning',
+          chapter: 'Verbal Reasoning',
+          topic: 'Coding-Decoding',
+          keywords: ['certain code language', 'coded as', 'written as', 'code for', 'coding', 'decoded']
+        },
+        {
+          subject: 'Reasoning',
+          chapter: 'Verbal Reasoning',
+          topic: 'Number & Letter Series',
+          keywords: ['replace the question mark', 'following series', 'missing number', 'next term', 'letter cluster', 'complete the series']
+        },
+        {
+          subject: 'Reasoning',
+          chapter: 'Verbal Reasoning',
+          topic: 'Analogy & Classification',
+          keywords: ['related to the', 'odd one out', 'different from the rest', 'select the odd', 'analogy', 'same way as']
+        },
+        {
+          subject: 'Reasoning',
+          chapter: 'Verbal Reasoning',
+          topic: 'Syllogism & Statements',
+          keywords: ['statements:', 'conclusions:', 'syllogism', 'logically follows', 'neither conclusion', 'all cats are', 'some dogs are']
+        },
+        {
+          subject: 'Reasoning',
+          chapter: 'Verbal Reasoning',
+          topic: 'Blood Relations',
+          keywords: ['pointing to a', 'brother of', 'sister of', 'mother of', 'father of', 'how is', 'related to', 'maternal', 'paternal', 'son-in-law']
+        },
+        {
+          subject: 'Reasoning',
+          chapter: 'Verbal Reasoning',
+          topic: 'Direction & Distance',
+          keywords: ['walks towards', 'north', 'south', 'east', 'west', 'turns right', 'turns left', 'clockwise', 'anticlockwise', 'starting point']
+        },
+        {
+          subject: 'Reasoning',
+          chapter: 'Verbal Reasoning',
+          topic: 'Seating Arrangement & Ranking',
+          keywords: ['sitting in a row', 'circular table', 'facing north', 'facing the centre', 'immediate left', 'immediate right', 'rank from the top']
+        },
+        {
+          subject: 'Reasoning',
+          chapter: 'Non-Verbal & Analytical',
+          topic: 'Mirror, Paper Folding & Dice',
+          keywords: ['mirror image', 'water image', 'paper is folded', 'dice', 'cube', 'opposite face', 'embedded figure', 'venn diagram', 'interchanging the two signs']
+        },
+
+        // --- GENERAL AWARENESS ---
+        {
+          subject: 'General Awareness',
+          chapter: 'History',
+          topic: 'Ancient & Medieval India',
+          keywords: ['harappa', 'indus valley', 'vedic', 'maurya', 'ashoka', 'gupta', 'buddhism', 'jainism', 'mughal', 'akbar', 'delhi sultanate', 'vijayanagara', 'maratha', 'shivaji', 'chola', 'bhakti']
+        },
+        {
+          subject: 'General Awareness',
+          chapter: 'History',
+          topic: 'Modern India & Freedom Struggle',
+          keywords: ['1857', 'gandhi', 'indian national congress', 'quit india', 'non-cooperation', 'civil disobedience', 'satyagraha', 'governor-general', 'viceroy', 'partition of bengal', 'swadeshi', 'dandi', 'subhas chandra']
+        },
+        {
+          subject: 'General Awareness',
+          chapter: 'Indian Polity',
+          topic: 'Constitution, Articles & Rights',
+          keywords: ['article ', 'fundamental right', 'fundamental duties', 'dpsp', 'directive principles', 'preamble', 'amendment', 'schedule of the constitution', 'constituent assembly', 'habeas corpus', 'writ']
+        },
+        {
+          subject: 'General Awareness',
+          chapter: 'Indian Polity',
+          topic: 'Parliament, Executive & Judiciary',
+          keywords: ['lok sabha', 'rajya sabha', 'parliament', 'president of india', 'prime minister', 'supreme court', 'high court', 'governor', 'election commission', 'panchayati raj', 'cag', 'attorney general']
+        },
+        {
+          subject: 'General Awareness',
+          chapter: 'Geography',
+          topic: 'Indian & World Geography',
+          keywords: ['river', 'tributary', 'himalaya', 'western ghats', 'monsoon', 'soil', 'national park', 'biosphere', 'biosphere reserve', 'tropic of cancer', 'latitude', 'longitude', 'atmosphere', 'plateau', 'strait', 'volcano']
+        },
+        {
+          subject: 'General Awareness',
+          chapter: 'Economy',
+          topic: 'Banking, Budget & Macroeconomy',
+          keywords: ['gdp', 'gnp', 'inflation', 'repo rate', 'rbi', 'reserve bank', 'fiscal deficit', 'five-year plan', 'five year plan', 'niti aayog', 'gst', 'monetary policy', 'balance of payments', 'unemployment', 'poverty']
+        },
+        {
+          subject: 'General Awareness',
+          chapter: 'General Science',
+          topic: 'Physics',
+          keywords: ['si unit', 'newton', 'ohm', 'voltage', 'resistance', 'concave', 'convex', 'refraction', 'reflection', 'sound wave', 'frequency', 'gravity', 'magnetic field', 'kinetic energy']
+        },
+        {
+          subject: 'General Awareness',
+          chapter: 'General Science',
+          topic: 'Chemistry',
+          keywords: ['atomic number', 'periodic table', 'chemical formula', 'acid', 'base', 'ph value', 'isotope', 'catalyst', 'alloy', 'baking soda', 'washing soda', 'bleaching powder', 'carbon', 'oxide']
+        },
+        {
+          subject: 'General Awareness',
+          chapter: 'General Science',
+          topic: 'Biology & Human Body',
+          keywords: ['vitamin', 'deficiency', 'cell', 'mitochondria', 'photosynthesis', 'enzyme', 'hormone', 'blood group', 'hemoglobin', 'dna', 'rna', 'bacteria', 'virus', 'plant', 'nervous system', 'kidney']
+        },
+        {
+          subject: 'General Awareness',
+          chapter: 'Static GK & Current Affairs',
+          topic: 'Culture, Awards, Sports & Books',
+          keywords: ['classical dance', 'folk dance', 'bharatanatyam', 'kathak', 'gharanas', 'bharat ratna', 'nobel prize', 'padma', 'olympic', 'world cup', 'author of the book', 'unesco', 'headquarters', 'census 2011']
+        },
+
+        // --- QUANTITATIVE APTITUDE ---
+        {
+          subject: 'Quantitative Aptitude',
+          chapter: 'Arithmetic',
+          topic: 'Percentage, Profit & Loss',
+          keywords: ['cost price', 'selling price', 'marked price', 'discount', 'profit %', 'loss %', 'percentage', 'compound interest', 'simple interest', 'rate of interest']
+        },
+        {
+          subject: 'Quantitative Aptitude',
+          chapter: 'Arithmetic',
+          topic: 'Time, Work & Speed',
+          keywords: ['complete a work', 'days to finish', 'pipes and cisterns', 'km/h', 'm/s', 'average speed', 'train crosses', 'upstream', 'downstream', 'ratio of']
+        },
+        {
+          subject: 'Quantitative Aptitude',
+          chapter: 'Advance Maths',
+          topic: 'Algebra, Geometry & Trigonometry',
+          keywords: ['sin ', 'cos ', 'tan ', 'sec ', 'cosec', 'triangle', 'circle', 'chord', 'tangent', 'circumference', 'cylinder', 'cone', 'sphere', 'polynomial', 'divisible by', 'hcf', 'lcm']
+        },
+
+        // --- UNIVERSITY / DISASTER MANAGEMENT (IGNOU) ---
+        {
+          subject: 'Disaster Management',
+          chapter: 'Hazards & Vulnerability',
+          topic: 'Natural & Man-Made Disasters',
+          keywords: ['disaster', 'hazard', 'vulnerability', 'earthquake', 'cyclone', 'flood', 'drought', 'landslide', 'tsunami', 'industrial disaster', 'risk reduction']
+        },
+        {
+          subject: 'Disaster Management',
+          chapter: 'Institutional Framework',
+          topic: 'NDMA, Mitigation & Preparedness',
+          keywords: ['ndma', 'sdma', 'ddma', 'ndrf', 'disaster management act', 'sendai framework', 'mitigation', 'preparedness', 'rehabilitation', 'reconstruction', 'community-based disaster']
+        }
+      ];
+
+      // =====================================================================
+      // 3. DEMO SAMPLE PYQ DATA (RICH INITIAL STATE)
+      // =====================================================================
+      const DEMO_BATCHES = [
+        {
+          sourceName: 'SSC_Stenographer_2024_Shift1_Sample.pdf',
+          examOverride: 'AUTO',
+          text: `SSC Stenographer Grade C & D Examination 2024 - Sample Set
+Q.1 Select the most appropriate synonym of the given word: BENEVOLENT
+(a) Kind
+(b) Hostile
+(c) Stingy
+(d) Fierce
+Ans: (a) Kind
+
+Q.2 Select the option that expresses the given sentence in passive voice: "The committee approved the new syllabus."
+(a) The new syllabus was approved by the committee.
+(b) The new syllabus is approved by the committee.
+(c) The new syllabus has been approved by the committee.
+(d) The new syllabus had been approved by the committee.
+Ans: (a) The new syllabus was approved by the committee.
+
+Q.3 In a certain code language, 'STENO' is coded as 'TUFOP'. How will 'VAULT' be coded in that language?
+(a) WBVMU
+(b) WBVNU
+(c) WCVMU
+(d) XBVNU
+Ans: (a) WBVMU
+
+Q.4 Which Article of the Indian Constitution deals with the Right to Constitutional Remedies?
+(a) Article 19
+(b) Article 21
+(c) Article 32
+(d) Article 44
+Ans: (c) Article 32
+
+Q.5 Deficiency of which vitamin causes night blindness (Nyctalopia)?
+(a) Vitamin A
+(b) Vitamin B12
+(c) Vitamin C
+(d) Vitamin D
+Ans: (a) Vitamin A
+
+Q.6 Kathakali is a classical dance form predominantly associated with which Indian state?
+(a) Tamil Nadu
+(b) Kerala
+(c) Odisha
+(d) Manipur
+Ans: (b) Kerala`
+        },
+        {
+          sourceName: 'SSC_CGL_Tier1_2024_Sample.pdf',
+          examOverride: 'AUTO',
+          text: `SSC CGL Tier-I Examination 2024 - Sample Questions
+Q.1 A shopkeeper buys an article at a cost price of Rs. 800 and sells it at a profit of 25%. Find the selling price.
+(a) Rs. 950
+(b) Rs. 1000
+(c) Rs. 1050
+(d) Rs. 1100
+Ans: (b) Rs. 1000
+
+Q.2 Which Governor-General of India was associated with the Partition of Bengal in 1905?
+(a) Lord Ripon
+(b) Lord Curzon
+(c) Lord Dalhousie
+(d) Lord Canning
+Ans: (b) Lord Curzon
+
+Q.3 Select the most appropriate meaning of the given idiom: "Bite the bullet"
+(a) To endure a painful situation bravely
+(b) To start a sudden argument
+(c) To run away from responsibility
+(d) To spend money recklessly
+Ans: (a) To endure a painful situation bravely`
+        },
+        {
+          sourceName: 'IGNOU_BPAG171_TEE_Sample.pdf',
+          examOverride: 'AUTO',
+          text: `IGNOU Term-End Examination BPAG-171 Disaster Management
+Q.1 Discuss the institutional framework of the Disaster Management Act, 2005 with special reference to NDMA and SDMA.
+Ans: Covers three-tier structure: NDMA (National), SDMA (State), and DDMA (District) along with NDRF.
+
+Q.2 Differentiate between natural hazards and vulnerability, and explain key community-based disaster preparedness measures.
+Ans: Hazard is a potentially damaging physical event; vulnerability is susceptibility to harm; preparedness includes early warning, mock drills, and local task forces.`
+        }
+      ];
+
+      // =====================================================================
+      // 4. APPLICATION STATE
+      // =====================================================================
+      let state = {
+        activeView: 'upload', // 'upload' | 'library' | 'analytics'
+        exams: [...DEFAULT_EXAMS],
+        pdfs: [], // { id, name, pages, extractedCount, skippedDupes, examDetected, uploadedAt }
+        questions: [], // { id, text, options[], answer, exam, subject, chapter, topic, confidence, matchedKeywords[], sourcePdf, page, bookmarked, revised, createdAt }
+        filters: {
+          exam: 'ALL',
+          subject: null,
+          chapter: null,
+          topic: null,
+          qfilter: 'all',
+          search: ''
+        },
+        expandedSubjects: {},
+        expandedChapters: {}
+      };
+
+      let charts = { exams: null, chapters: null };
+
+      // =====================================================================
+      // 5. PERSISTENCE (SAFE LOCALSTORAGE)
+      // =====================================================================
+      function saveState() {
+        try {
+          const payload = {
+            exams: state.exams,
+            pdfs: state.pdfs,
+            questions: state.questions
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (e) {
+          // Safe ignore in restricted sandbox
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed.exams) && parsed.exams.length) state.exams = parsed.exams;
+            if (Array.isArray(parsed.pdfs)) state.pdfs = parsed.pdfs;
+            if (Array.isArray(parsed.questions)) state.questions = parsed.questions;
+            return true;
+          }
+        } catch (e) {
+          // Ignore storage errors
+        }
+        return false;
+      }
+
+      // =====================================================================
+      // 6. SMART QUESTION EXTRACTION & 2-STAGE CLASSIFICATION ENGINE
+      // =====================================================================
+      function uid(prefix) {
+        return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function normalizeForDedupe(text) {
+        return text.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 140);
+      }
+
+      // STAGE 1: Detect Exam Type
+      function detectExamType(fileName, fullText, questionText, overrideExam) {
+        if (overrideExam && overrideExam !== 'AUTO') {
+          return { exam: overrideExam, reason: 'Selected manually' };
+        }
+        const combinedDoc = (fileName + ' ' + fullText.slice(0, 1500)).toLowerCase();
+        const qLower = (questionText || '').toLowerCase();
+
+        let bestExam = 'General / Other';
+        let bestScore = 0;
+        let bestKeyword = '';
+
+        for (const ex of state.exams) {
+          if (!ex.keywords || !ex.keywords.length) continue;
+          let score = 0;
+          let matched = '';
+          for (const kw of ex.keywords) {
+            const k = kw.toLowerCase().trim();
+            if (!k) continue;
+            if (fileName.toLowerCase().includes(k)) {
+              score += 6;
+              matched = k;
+            } else if (combinedDoc.includes(k)) {
+              score += 3;
+              if (!matched) matched = k;
+            } else if (qLower.includes(k)) {
+              score += 2;
+              if (!matched) matched = k;
+            }
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestExam = ex.id;
+            bestKeyword = matched;
+          }
+        }
+
+        return {
+          exam: bestExam,
+          reason: bestKeyword ? `Matched "${bestKeyword}"` : 'Default bucket'
+        };
+      }
+
+      // STAGE 2: Classify Subject -> Chapter -> Topic
+      function classifyQuestion(questionText, options) {
+        const corpus = (questionText + ' ' + (options || []).join(' ')).toLowerCase();
+        let bestRule = null;
+        let bestScore = 0;
+        let bestMatches = [];
+
+        for (const rule of TAXONOMY_RULES) {
+          let score = 0;
+          const matches = [];
+          for (const kw of rule.keywords) {
+            if (corpus.includes(kw)) {
+              score += kw.length > 7 ? 3 : 2;
+              matches.push(kw.trim());
+            }
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestRule = rule;
+            bestMatches = matches.slice(0, 3);
+          }
+        }
+
+        if (bestRule && bestScore >= 2) {
+          return {
+            subject: bestRule.subject,
+            chapter: bestRule.chapter,
+            topic: bestRule.topic,
+            confidence: bestScore >= 4 ? 'High' : 'Medium',
+            matchedKeywords: bestMatches
+          };
+        }
+
+        // Heuristic fallback by question pattern
+        if (/\b\d+\s*[\+\-\*\/×÷%]\s*\d+|\brs\.?\s*\d+|\bcalculate\b|\bfind the value\b/i.test(corpus)) {
+          return {
+            subject: 'Quantitative Aptitude',
+            chapter: 'General Maths',
+            topic: 'Mixed Numericals',
+            confidence: 'Medium',
+            matchedKeywords: ['numerical expression']
+          };
+        }
+        if (/\bdiscuss\b|\bexplain\b|\belaborate\b|\bshort note\b|\bcritically examine\b/i.test(corpus)) {
+          return {
+            subject: 'Descriptive Studies',
+            chapter: 'Long & Short Answers',
+            topic: 'General Descriptive',
+            confidence: 'Medium',
+            matchedKeywords: ['descriptive prompt']
+          };
+        }
+
+        return {
+          subject: 'General Awareness',
+          chapter: 'Miscellaneous',
+          topic: 'Needs Review',
+          confidence: 'Review',
+          matchedKeywords: []
+        };
+      }
+
+      // Parse raw text into structured questions
+      function parseQuestionsFromText(rawText) {
+        const cleaned = rawText
+          .replace(/\r\n/g, '\n')
+          .replace(/\u00A0/g, ' ')
+          .replace(/Page\s+\d+\s*(of\s+\d+)?/gi, '')
+          .trim();
+
+        if (!cleaned) return [];
+
+        // Split on question starters at line boundaries: Q.1, Q1., Question 1, 1., 1)
+        const lines = cleaned.split('\n');
+        const blocks = [];
+        let current = null;
+        const qStartRegex = /^\s*(?:(?:Q\.?\s*|Question\s*)\d{1,3}\s*[\.\)\:\-]?\s+|\[\d{1,3}\]\s+|\d{1,3}\s*[\.\)\:]\s+)(.+)/i;
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) continue;
+
+          const match = line.match(qStartRegex);
+          // Avoid splitting on option lines like (1) or 1) inside options if already collecting options
+          const isNumericOption = current && /^\(?\d\)\s+/.test(line) && current.lines.length >= 1 && /^\d\)\s+/.test(line) && parseInt(line, 10) <= 4;
+
+          if (match && !isNumericOption) {
+            if (current) blocks.push(current.lines.join('\n'));
+            current = { lines: [match[1].trim()] };
+          } else if (current) {
+            current.lines.push(line);
+          }
+        }
+        if (current) blocks.push(current.lines.join('\n'));
+
+        // Fallback if no numbered pattern found: split by double newlines
+        if (blocks.length === 0) {
+          const paras = cleaned.split(/\n{2,}/).map(p => p.trim()).filter(p => p.length > 20);
+          for (const p of paras) blocks.push(p);
+        }
+
+        const results = [];
+        for (const block of blocks) {
+          const parsed = parseSingleQuestionBlock(block);
+          if (parsed && parsed.text.length >= 12) {
+            results.push(parsed);
+          }
+        }
+        return results;
+      }
+
+      function parseSingleQuestionBlock(block) {
+        const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+        const stemLines = [];
+        const options = [];
+        let answer = '';
+
+        const optRegex = /^(?:\(?([a-dA-D]|[1-4])[\)\.]\s+)(.+)$/;
+        const ansRegex = /^(?:Ans(?:wer)?|Correct\s*(?:Option|Answer)|Key|Sol(?:ution)?)\s*[\:\-\.]\s*(.+)$/i;
+
+        for (const line of lines) {
+          const ansMatch = line.match(ansRegex);
+          if (ansMatch) {
+            answer = ansMatch[1].trim();
+            continue;
+          }
+
+          // Check for inline multiple options on one line e.g. (a) foo (b) bar (c) baz (d) qux
+          const inlineOpts = line.match(/\([a-dA-D]\)\s+[^\(]+/g);
+          if (inlineOpts && inlineOpts.length >= 2) {
+            for (const o of inlineOpts) {
+              options.push(o.trim());
+            }
+            continue;
+          }
+
+          const optMatch = line.match(optRegex);
+          if (optMatch && (options.length > 0 || stemLines.length > 0)) {
+            options.push(`(${optMatch[1].toUpperCase()}) ${optMatch[2].trim()}`);
+            continue;
+          }
+
+          if (options.length === 0) {
+            stemLines.push(line);
+          } else {
+            // Append wrapped continuation to last option
+            options[options.length - 1] += ' ' + line;
+          }
+        }
+
+        return {
+          text: stemLines.join(' ').replace(/\s+/g, ' ').trim(),
+          options: options.slice(0, 6),
+          answer
+        };
+      }
+
+      // Extract text from a PDF File using PDF.js (with safe worker fallback)
+      async function extractTextFromPDF(file, onPageProgress) {
+        if (!window.pdfjsLib) {
+          throw new Error('PDF reader library did not load. Please check your internet connection.');
+        }
+        const arrayBuffer = await file.arrayBuffer();
+
+        let pdfDoc;
+        try {
+          pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        } catch (workerErr) {
+          pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer, disableWorker: true }).promise;
+        }
+
+        const totalPages = pdfDoc.numPages;
+        const pageTexts = [];
+
+        for (let p = 1; p <= totalPages; p++) {
+          const page = await pdfDoc.getPage(p);
+          const content = await page.getTextContent();
+          // Reconstruct lines using Y-coordinates so question boundaries stay intact
+          let lastY = null;
+          let lineBuf = '';
+          const lines = [];
+          for (const item of content.items) {
+            const str = item.str || '';
+            const y = item.transform ? Math.round(item.transform[5]) : null;
+            if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+              if (lineBuf.trim()) lines.push(lineBuf.trim());
+              lineBuf = str;
+            } else {
+              lineBuf += (lineBuf && !lineBuf.endsWith(' ') && !str.startsWith(' ') ? ' ' : '') + str;
+            }
+            if (y !== null) lastY = y;
+          }
+          if (lineBuf.trim()) lines.push(lineBuf.trim());
+
+          pageTexts.push({ page: p, text: lines.join('\n') });
+          if (onPageProgress) onPageProgress(p, totalPages);
+        }
+
+        return { totalPages, pageTexts };
+      }
+
+      // Ingest a parsed document into state (Stage 1 -> Stage 2)
+      function ingestTextDocument({ sourceName, pageTexts, totalPages, examOverride, skipDuplicates }) {
+        const fullText = pageTexts.map(pt => pt.text).join('\n');
+        const docExamInfo = detectExamType(sourceName, fullText, '', examOverride);
+        const existingHashes = new Set(state.questions.map(q => normalizeForDedupe(q.text)));
+
+        let added = 0;
+        let skipped = 0;
+        const newlyAdded = [];
+
+        for (const pt of pageTexts) {
+          const parsedList = parseQuestionsFromText(pt.text);
+          for (const item of parsedList) {
+            const hash = normalizeForDedupe(item.text);
+            if (skipDuplicates && existingHashes.has(hash)) {
+              skipped++;
+              continue;
+            }
+            existingHashes.add(hash);
+
+            // Stage 1: Exam Type
+            const examRes =
+              examOverride && examOverride !== 'AUTO'
+                ? { exam: examOverride }
+                : docExamInfo.exam !== 'General / Other'
+                ? docExamInfo
+                : detectExamType(sourceName, fullText, item.text, 'AUTO');
+
+            // Stage 2: Subject -> Chapter -> Topic
+            const cls = classifyQuestion(item.text, item.options);
+
+            const qObj = {
+              id: uid('q'),
+              text: item.text,
+              options: item.options,
+              answer: item.answer,
+              exam: examRes.exam,
+              subject: cls.subject,
+              chapter: cls.chapter,
+              topic: cls.topic,
+              confidence: cls.confidence,
+              matchedKeywords: cls.matchedKeywords,
+              sourcePdf: sourceName,
+              page: pt.page || 1,
+              bookmarked: false,
+              revised: false,
+              createdAt: Date.now()
+            };
+
+            state.questions.unshift(qObj);
+            newlyAdded.push(qObj);
+            added++;
+          }
+        }
+
+        state.pdfs.unshift({
+          id: uid('pdf'),
+          name: sourceName,
+          pages: totalPages || pageTexts.length,
+          extractedCount: added,
+          skippedDupes: skipped,
+          examDetected: docExamInfo.exam,
+          uploadedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+
+        saveState();
+        return { added, skipped, examDetected: docExamInfo.exam, newlyAdded };
+      }
+
+      // Process multiple uploaded files (PDF or TXT)
+      async function handleFilesUpload(fileList) {
+        const files = Array.from(fileList || []).filter(f =>
+          f.name.toLowerCase().endsWith('.pdf') || f.name.toLowerCase().endsWith('.txt')
+        );
+        if (!files.length) {
+          showToast('Please select at least one .PDF or .TXT file.', 'error');
+          return;
+        }
+
+        const override = document.getElementById('upload-exam-override').value;
+        const skipDupes = document.getElementById('toggle-dedupe').checked;
+        const banner = document.getElementById('processing-banner');
+        const statusText = document.getElementById('processing-status-text');
+        const pctEl = document.getElementById('processing-pct');
+        const barEl = document.getElementById('processing-bar');
+
+        banner.classList.remove('hidden');
+
+        let totalAdded = 0;
+        let totalSkipped = 0;
+
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          statusText.textContent = `Processing (${i + 1}/${files.length}): ${file.name}`;
+          const basePct = Math.round((i / files.length) * 100);
+          pctEl.textContent = basePct + '%';
+          barEl.style.width = basePct + '%';
+
+          try {
+            if (file.name.toLowerCase().endsWith('.txt')) {
+              const txt = await file.text();
+              const res = ingestTextDocument({
+                sourceName: file.name,
+                pageTexts: [{ page: 1, text: txt }],
+                totalPages: 1,
+                examOverride: override,
+                skipDuplicates: skipDupes
+              });
+              totalAdded += res.added;
+              totalSkipped += res.skipped;
+            } else {
+              const { totalPages, pageTexts } = await extractTextFromPDF(file, (p, tot) => {
+                const fileFraction = (i + p / tot) / files.length;
+                const pct = Math.round(fileFraction * 100);
+                pctEl.textContent = pct + '%';
+                barEl.style.width = pct + '%';
+                statusText.textContent = `Reading ${file.name} — page ${p} of ${tot}`;
+              });
+
+              const res = ingestTextDocument({
+                sourceName: file.name,
+                pageTexts,
+                totalPages,
+                examOverride: override,
+                skipDuplicates: skipDupes
+              });
+              totalAdded += res.added;
+              totalSkipped += res.skipped;
+
+              if (res.added === 0 && res.skipped === 0) {
+                showToast(`No selectable text found in "${file.name}". If it's a scanned image PDF, try Paste Text.`, 'warning');
+              }
+            }
+          } catch (err) {
+            showToast(`Could not read "${file.name}": ${err.message}`, 'error');
+          }
+        }
+
+        pctEl.textContent = '100%';
+        barEl.style.width = '100%';
+        setTimeout(() => banner.classList.add('hidden'), 600);
+
+        renderAll();
+        if (totalAdded > 0) {
+          showToast(
+            `Extracted & sorted ${totalAdded} question${totalAdded === 1 ? '' : 's'}${totalSkipped ? ` (${totalSkipped} duplicates skipped)` : ''}.`,
+            'success'
+          );
+        }
+      }
+
+      // =====================================================================
+      // 7. RENDERING FUNCTIONS
+      // =====================================================================
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderIcons() {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+
+      function populateExamSelects() {
+        const selects = [
+          { el: document.getElementById('upload-exam-override'), includeAuto: true },
+          { el: document.getElementById('paste-exam-select'), includeAuto: true },
+          { el: document.getElementById('edit-q-exam'), includeAuto: false }
+        ];
+        for (const s of selects) {
+          if (!s.el) continue;
+          const prev = s.el.value;
+          s.el.innerHTML = s.includeAuto ? '<option value="AUTO">Auto-Detect Exam Type</option>' : '';
+          for (const ex of state.exams) {
+            const opt = document.createElement('option');
+            opt.value = ex.id;
+            opt.textContent = ex.label;
+            s.el.appendChild(opt);
+          }
+          if (prev && Array.from(s.el.options).some(o => o.value === prev)) {
+            s.el.value = prev;
+          }
+        }
+      }
+
+      function renderHeaderAndPipeline() {
+        document.getElementById('nav-q-count').textContent = state.questions.length;
+        const mobCountEl = document.getElementById('mob-q-count');
+        if (mobCountEl) mobCountEl.textContent = state.questions.length;
+
+        const uniqueExams = new Set(state.questions.map(q => q.exam));
+        const uniqueTopics = new Set(state.questions.map(q => `${q.subject}::${q.chapter}::${q.topic}`));
+
+        document.getElementById('pipe-pdfs-count').textContent = `${state.pdfs.length} PDF${state.pdfs.length === 1 ? '' : 's'}`;
+        document.getElementById('pipe-exams-count').textContent = `${uniqueExams.size} Exam${uniqueExams.size === 1 ? '' : 's'}`;
+        document.getElementById('pipe-topics-count').textContent = `${uniqueTopics.size} Topic${uniqueTopics.size === 1 ? '' : 's'}`;
+
+        // Active tab styling
+        const tabs = ['upload', 'library', 'analytics'];
+        for (const t of tabs) {
+          const btn = document.getElementById(`tab-${t}`);
+          const sec = document.getElementById(`view-${t}`);
+          const mobBtn = document.getElementById(`mob-tab-${t}`);
+          if (state.activeView === t) {
+            btn.className = 'nav-tab px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-white text-indigo-700 shadow-sm';
+            if (mobBtn) mobBtn.className = 'mob-tab flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-bold transition-colors text-indigo-600 bg-indigo-50 relative';
+            sec.classList.remove('hidden');
+          } else {
+            btn.className = 'nav-tab px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+            if (mobBtn) mobBtn.className = 'mob-tab flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-medium transition-colors text-slate-500 relative';
+            sec.classList.add('hidden');
+          }
+        }
+      }
+
+      function renderUploadView() {
+        // PDF History List
+        const histEl = document.getElementById('pdf-history-list');
+        document.getElementById('pdf-history-count').textContent = `${state.pdfs.length} file${state.pdfs.length === 1 ? '' : 's'}`;
+
+        if (!state.pdfs.length) {
+          histEl.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">No PDFs processed yet. Upload PDFs above or click <strong>Load Demo PYQ Batch</strong>.</div>`;
+        } else {
+          histEl.innerHTML = state.pdfs
+            .map(
+              p => `
+              <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="file-text" class="w-4 h-4"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-xs sm:text-sm font-semibold text-slate-800 truncate">${escapeHtml(p.name)}</p>
+                    <p class="text-[11px] text-slate-500">${p.pages} pg &bull; Routed to <span class="font-medium text-violet-700">${escapeHtml(p.examDetected)}</span> &bull; ${escapeHtml(p.uploadedAt)}</p>
+                  </div>
+                </div>
+                <div class="text-right shrink-0">
+                  <span class="inline-block px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">+${p.extractedCount} Qs</span>
+                  ${p.skippedDupes ? `<p class="text-[10px] text-slate-400 mt-0.5">${p.skippedDupes} dupes skipped</p>` : ''}
+                </div>
+              </div>
+            `
+            )
+            .join('');
+        }
+
+        // Live Sorting Feed (latest 15 questions)
+        const feedEl = document.getElementById('sorting-feed-list');
+        if (!state.questions.length) {
+          feedEl.innerHTML = `<div class="text-center py-12 text-xs text-slate-400">Sorted questions will stream here showing their exact route:<br/><span class="font-semibold text-slate-600">Exam Type &rarr; Subject &rarr; Chapter &rarr; Topic</span></div>`;
+        } else {
+          const recent = state.questions.slice(0, 15);
+          feedEl.innerHTML = recent
+            .map(
+              q => `
+              <div class="p-3 rounded-xl border border-slate-200/80 hover:border-indigo-300 bg-slate-50/50 transition-colors cursor-pointer" data-jump-q="${q.id}">
+                <div class="flex flex-wrap items-center gap-1 text-[11px] font-semibold mb-1.5">
+                  <span class="px-2 py-0.5 rounded-md bg-violet-100 text-violet-800">${escapeHtml(q.exam)}</span>
+                  <span class="text-slate-400">&rarr;</span>
+                  <span class="px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700">${escapeHtml(q.chapter)}</span>
+                  <span class="text-slate-400">&rarr;</span>
+                  <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">${escapeHtml(q.topic)}</span>
+                </div>
+                <p class="text-xs text-slate-700 line-clamp-2 leading-relaxed">${escapeHtml(q.text)}</p>
+              </div>
+            `
+            )
+            .join('');
+        }
+      }
+
+      function getFilteredQuestions(ignoreTree = false) {
+        return state.questions.filter(q => {
+          if (state.filters.exam !== 'ALL' && q.exam !== state.filters.exam) return false;
+          if (!ignoreTree) {
+            if (state.filters.subject && q.subject !== state.filters.subject) return false;
+            if (state.filters.chapter && q.chapter !== state.filters.chapter) return false;
+            if (state.filters.topic && q.topic !== state.filters.topic) return false;
+          }
+          if (state.filters.qfilter === 'bookmarked' && !q.bookmarked) return false;
+          if (state.filters.qfilter === 'revised' && !q.revised) return false;
+          if (state.filters.qfilter === 'unrevised' && q.revised) return false;
+          if (state.filters.qfilter === 'review' && q.confidence !== 'Review') return false;
+
+          if (state.filters.search.trim()) {
+            const needle = state.filters.search.trim().toLowerCase();
+            const hay = `${q.text} ${q.options.join(' ')} ${q.answer} ${q.exam} ${q.subject} ${q.chapter} ${q.topic} ${q.sourcePdf}`.toLowerCase();
+            if (!hay.includes(needle)) return false;
+          }
+          return true;
+        });
+      }
+
+      function renderLibraryView() {
+        // 1. Exam Type Pills (Stage 1)
+        const examCounts = {};
+        for (const q of state.questions) {
+          examCounts[q.exam] = (examCounts[q.exam] || 0) + 1;
+        }
+
+        const pillsBar = document.getElementById('exam-pills-bar');
+        const allActive = state.filters.exam === 'ALL';
+        let pillsHtml = `
+          <button type="button" data-select-exam="ALL" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-2 border ${
+            allActive
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }">
+            <span>All Exams</span>
+            <span class="px-1.5 py-0.5 rounded-full text-[11px] ${allActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${state.questions.length}</span>
+          </button>
+        `;
+
+        for (const ex of state.exams) {
+          const count = examCounts[ex.id] || 0;
+          const active = state.filters.exam === ex.id;
+          pillsHtml += `
+            <button type="button" data-select-exam="${escapeHtml(ex.id)}" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-2 border ${
+              active
+                ? 'bg-violet-600 text-white border-violet-600 shadow-sm'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }">
+              <span>${escapeHtml(ex.label)}</span>
+              <span class="px-1.5 py-0.5 rounded-full text-[11px] ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${count}</span>
+            </button>
+          `;
+        }
+        pillsBar.innerHTML = pillsHtml;
+
+        // 2. Subject -> Chapter -> Topic Tree (Stage 2)
+        const examScopedQs = state.questions.filter(q => state.filters.exam === 'ALL' || q.exam === state.filters.exam);
+        const tree = {};
+        for (const q of examScopedQs) {
+          if (!tree[q.subject]) tree[q.subject] = { count: 0, chapters: {} };
+          tree[q.subject].count++;
+          if (!tree[q.subject].chapters[q.chapter]) {
+            tree[q.subject].chapters[q.chapter] = { count: 0, topics: {} };
+          }
+          tree[q.subject].chapters[q.chapter].count++;
+          tree[q.subject].chapters[q.chapter].topics[q.topic] =
+            (tree[q.subject].chapters[q.chapter].topics[q.topic] || 0) + 1;
+        }
+
+        const resetBtn = document.getElementById('btn-reset-tree-filter');
+        if (state.filters.subject || state.filters.chapter || state.filters.topic) {
+          resetBtn.classList.remove('hidden');
+        } else {
+          resetBtn.classList.add('hidden');
+        }
+
+        const treeEl = document.getElementById('chapter-tree-container');
+        const subjectNames = Object.keys(tree).sort((a, b) => tree[b].count - tree[a].count);
+
+        if (!subjectNames.length) {
+          treeEl.innerHTML = `<p class="text-xs text-slate-400 py-6 text-center">No questions in this Exam Type yet.</p>`;
+        } else {
+          let treeHtml = '';
+          for (const subj of subjectNames) {
+            const sData = tree[subj];
+            const isSubjOpen = state.expandedSubjects[subj] !== false; // default open
+            const isSubjSelected = state.filters.subject === subj && !state.filters.chapter;
+
+            treeHtml += `
+              <div class="rounded-xl border border-slate-100 bg-slate-50/60 overflow-hidden">
+                <div class="flex items-center justify-between px-2.5 py-2 ${isSubjSelected ? 'bg-indigo-50 text-indigo-800' : 'hover:bg-slate-100/80'}">
+                  <button type="button" data-toggle-subj="${escapeHtml(subj)}" class="p-0.5 text-slate-400 hover:text-slate-700 mr-1">
+                    <i data-lucide="${isSubjOpen ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button type="button" data-filter-subj="${escapeHtml(subj)}" class="flex-1 text-left text-xs font-bold truncate">${escapeHtml(subj)}</button>
+                  <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200">${sData.count}</span>
+                </div>
+            `;
+
+            if (isSubjOpen) {
+              const chapNames = Object.keys(sData.chapters).sort((a, b) => sData.chapters[b].count - sData.chapters[a].count);
+              treeHtml += `<div class="pl-4 pr-2 pb-2 space-y-1">`;
+              for (const chap of chapNames) {
+                const cData = sData.chapters[chap];
+                const chapKey = `${subj}::${chap}`;
+                const isChapOpen = state.expandedChapters[chapKey] !== false;
+                const isChapSelected = state.filters.subject === subj && state.filters.chapter === chap && !state.filters.topic;
+
+                treeHtml += `
+                  <div>
+                    <div class="flex items-center justify-between px-2 py-1.5 rounded-lg ${isChapSelected ? 'bg-indigo-100 text-indigo-900 font-semibold' : 'hover:bg-white text-slate-700'}">
+                      <button type="button" data-toggle-chap="${escapeHtml(chapKey)}" class="p-0.5 text-slate-400 hover:text-slate-700 mr-1">
+                        <i data-lucide="${isChapOpen ? 'chevron-down' : 'chevron-right'}" class="w-3 h-3"></i>
+                      </button>
+                      <button type="button" data-filter-chap="${escapeHtml(subj)}|||${escapeHtml(chap)}" class="flex-1 text-left text-xs font-medium truncate">${escapeHtml(chap)}</button>
+                      <span class="text-[10px] font-semibold text-slate-500 ml-1">${cData.count}</span>
+                    </div>
+                `;
+
+                if (isChapOpen) {
+                  const topicNames = Object.keys(cData.topics).sort((a, b) => cData.topics[b] - cData.topics[a]);
+                  treeHtml += `<div class="pl-5 pt-0.5 space-y-0.5">`;
+                  for (const top of topicNames) {
+                    const isTopSelected =
+                      state.filters.subject === subj &&
+                      state.filters.chapter === chap &&
+                      state.filters.topic === top;
+                    treeHtml += `
+                      <button type="button" data-filter-topic="${escapeHtml(subj)}|||${escapeHtml(chap)}|||${escapeHtml(top)}" class="w-full flex items-center justify-between px-2 py-1 rounded-md text-[11px] transition-colors ${
+                        isTopSelected
+                          ? 'bg-emerald-600 text-white font-semibold'
+                          : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-800'
+                      }">
+                        <span class="truncate">${escapeHtml(top)}</span>
+                        <span class="ml-1 ${isTopSelected ? 'text-emerald-100' : 'text-slate-400'}">${cData.topics[top]}</span>
+                      </button>
+                    `;
+                  }
+                  treeHtml += `</div>`;
+                }
+                treeHtml += `</div>`;
+              }
+              treeHtml += `</div>`;
+            }
+            treeHtml += `</div>`;
+          }
+          treeEl.innerHTML = treeHtml;
+        }
+
+        // 3. Quick Filter Button Styling
+        document.querySelectorAll('.qfilter-btn').forEach(btn => {
+          const active = btn.getAttribute('data-qfilter') === state.filters.qfilter;
+          btn.className = active
+            ? 'qfilter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap bg-indigo-600 text-white'
+            : 'qfilter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap bg-slate-100 text-slate-600 hover:bg-slate-200';
+        });
+
+        // 4. Breadcrumb
+        const filtered = getFilteredQuestions();
+        const crumbs = [];
+        crumbs.push(`<span class="px-2 py-0.5 rounded-md bg-violet-100 text-violet-800 font-semibold">${escapeHtml(state.filters.exam === 'ALL' ? 'All Exams' : state.filters.exam)}</span>`);
+        if (state.filters.subject) crumbs.push(`<span class="text-slate-400">/</span><span>${escapeHtml(state.filters.subject)}</span>`);
+        if (state.filters.chapter) crumbs.push(`<span class="text-slate-400">/</span><span>${escapeHtml(state.filters.chapter)}</span>`);
+        if (state.filters.topic) crumbs.push(`<span class="text-slate-400">/</span><span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-semibold">${escapeHtml(state.filters.topic)}</span>`);
+        crumbs.push(`<span class="ml-1 text-xs text-slate-400">(${filtered.length} question${filtered.length === 1 ? '' : 's'})</span>`);
+        document.getElementById('active-breadcrumb').innerHTML = crumbs.join(' ');
+
+        // 5. Question Cards
+        const qListEl = document.getElementById('questions-list');
+        if (!filtered.length) {
+          qListEl.innerHTML = `
+            <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+              <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+                <i data-lucide="search-x" class="w-6 h-6"></i>
+              </div>
+              <h4 class="text-sm font-bold text-slate-800">No matching questions</h4>
+              <p class="text-xs text-slate-500 mt-1">Try clearing a filter or upload more PYQ PDFs in the Upload &amp; Sort tab.</p>
+            </div>
+          `;
+          return;
+        }
+
+        qListEl.innerHTML = filtered
+          .map((q, idx) => {
+            const confBadge =
+              q.confidence === 'High'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : q.confidence === 'Medium'
+                ? 'bg-sky-50 text-sky-700 border-sky-200'
+                : 'bg-amber-50 text-amber-700 border-amber-200';
+
+            const optionsHtml = q.options && q.options.length
+              ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
+                  ${q.options
+                    .map(
+                      opt => `<div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 text-xs sm:text-sm text-slate-700">${escapeHtml(opt)}</div>`
+                    )
+                    .join('')}
+                </div>`
+              : '';
+
+            const answerHtml = q.answer
+              ? `<div class="mt-3 pt-2.5 border-t border-slate-100">
+                  <button type="button" data-toggle-ans="${q.id}" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 no-print">
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                    <span>Show Answer</span>
+                  </button>
+                  <div id="ans-${q.id}" class="hidden mt-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm text-emerald-900 font-medium">
+                    Answer: ${escapeHtml(q.answer)}
+                  </div>
+                </div>`
+              : '';
+
+            return `
+              <article class="bg-white rounded-2xl border ${q.revised ? 'border-emerald-200' : 'border-slate-200'} p-4 sm:p-5 shadow-sm transition-all">
+                <div class="flex flex-wrap items-start justify-between gap-2 mb-2.5">
+                  <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                    <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white">#${idx + 1}</span>
+                    <span class="px-2 py-0.5 rounded-md bg-violet-100 text-violet-800">${escapeHtml(q.exam)}</span>
+                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">${escapeHtml(q.subject)} &bull; ${escapeHtml(q.chapter)}</span>
+                    <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">${escapeHtml(q.topic)}</span>
+                    <span class="px-2 py-0.5 rounded-md border ${confBadge}" title="${q.matchedKeywords && q.matchedKeywords.length ? 'Matched: ' + escapeHtml(q.matchedKeywords.join(', ')) : 'Manual review suggested'}">${escapeHtml(q.confidence)}</span>
+                  </div>
+
+                  <div class="flex items-center gap-1 no-print">
+                    <button type="button" data-act-bookmark="${q.id}" title="Bookmark question" class="p-1.5 rounded-lg transition-colors ${
+                      q.bookmarked ? 'bg-amber-100 text-amber-600' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                    }">
+                      <i data-lucide="star" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" data-act-revise="${q.id}" title="Mark as revised" class="p-1.5 rounded-lg transition-colors ${
+                      q.revised ? 'bg-emerald-100 text-emerald-700' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                    }">
+                      <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" data-act-edit="${q.id}" title="Reassign Exam / Chapter / Topic" class="p-1.5 rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 transition-colors">
+                      <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" data-act-delete="${q.id}" title="Delete question" class="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors">
+                      <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <p class="text-sm sm:text-[15px] font-medium text-slate-900 leading-relaxed">${escapeHtml(q.text)}</p>
+                ${optionsHtml}
+                ${answerHtml}
+
+                <div class="mt-3 pt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                  <span class="truncate">Source: ${escapeHtml(q.sourcePdf)} (Page ${q.page})</span>
+                  ${q.matchedKeywords && q.matchedKeywords.length ? `<span>Auto-tagged via: ${escapeHtml(q.matchedKeywords.join(', '))}</span>` : ''}
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+      }
+
+      function renderAnalyticsView() {
+        const totalQ = state.questions.length;
+        const revisedQ = state.questions.filter(q => q.revised).length;
+        const examMap = {};
+        const chapterMap = {};
+        const rowMap = {};
+
+        for (const q of state.questions) {
+          examMap[q.exam] = (examMap[q.exam] || 0) + 1;
+          const chapLabel = `${q.subject}: ${q.chapter}`;
+          chapterMap[chapLabel] = (chapterMap[chapLabel] || 0) + 1;
+
+          const rowKey = `${q.exam}|||${q.subject}|||${q.chapter}`;
+          if (!rowMap[rowKey]) {
+            rowMap[rowKey] = { exam: q.exam, subject: q.subject, chapter: q.chapter, count: 0, revised: 0 };
+          }
+          rowMap[rowKey].count++;
+          if (q.revised) rowMap[rowKey].revised++;
+        }
+
+        document.getElementById('stat-total-q').textContent = totalQ;
+        document.getElementById('stat-total-pdf').textContent = state.pdfs.length;
+        document.getElementById('stat-total-exams').textContent = Object.keys(examMap).length;
+        document.getElementById('stat-total-chapters').textContent = Object.keys(chapterMap).length;
+        document.getElementById('stat-revised-pct').textContent = totalQ ? Math.round((revisedQ / totalQ) * 100) + '%' : '0%';
+
+        // Table
+        const rows = Object.values(rowMap).sort((a, b) => b.count - a.count);
+        const tbody = document.getElementById('analytics-table-body');
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-slate-400">No data yet. Upload PYQ PDFs to see chapter weightage.</td></tr>`;
+        } else {
+          tbody.innerHTML = rows
+            .map(r => {
+              const share = totalQ ? ((r.count / totalQ) * 100).toFixed(1) : '0.0';
+              return `
+                <tr class="hover:bg-indigo-50/50 cursor-pointer transition-colors" data-jump-chapter="${escapeHtml(r.exam)}|||${escapeHtml(r.subject)}|||${escapeHtml(r.chapter)}">
+                  <td class="py-2.5 px-3 font-medium text-violet-700">${escapeHtml(r.exam)}</td>
+                  <td class="py-2.5 px-3 text-slate-700">${escapeHtml(r.subject)}</td>
+                  <td class="py-2.5 px-3 font-semibold text-slate-900">${escapeHtml(r.chapter)}</td>
+                  <td class="py-2.5 px-3 text-right font-bold text-slate-900">${r.count}</td>
+                  <td class="py-2.5 px-3 text-right text-slate-500">${share}%</td>
+                  <td class="py-2.5 px-3 text-right text-emerald-700 font-medium">${r.revised}/${r.count}</td>
+                </tr>
+              `;
+            })
+            .join('');
+        }
+
+        // Charts (only build when visible so canvas dimensions are valid)
+        if (state.activeView === 'analytics' && window.Chart) {
+          const examLabels = Object.keys(examMap);
+          const examValues = Object.values(examMap);
+          const palette = ['#4f46e5', '#7c3aed', '#0891b2', '#059669', '#d97706', '#e11d48', '#64748b'];
+
+          if (charts.exams) charts.exams.destroy();
+          charts.exams = new Chart(document.getElementById('chart-exams'), {
+            type: 'doughnut',
+            data: {
+              labels: examLabels.length ? examLabels : ['No Data'],
+              datasets: [
+                {
+                  data: examValues.length ? examValues : [1],
+                  backgroundColor: examValues.length ? palette : ['#e2e8f0'],
+                  borderWidth: 2,
+                  borderColor: '#ffffff'
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+              }
+            }
+          });
+
+          const topChaps = Object.entries(chapterMap)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 8);
+
+          if (charts.chapters) charts.chapters.destroy();
+          charts.chapters = new Chart(document.getElementById('chart-chapters'), {
+            type: 'bar',
+            data: {
+              labels: topChaps.map(c => c[0]),
+              datasets: [
+                {
+                  label: 'Questions',
+                  data: topChaps.map(c => c[1]),
+                  backgroundColor: '#4f46e5',
+                  borderRadius: 6
+                }
+              ]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { beginAtZero: true, ticks: { precision: 0 } },
+                y: { ticks: { font: { size: 11 } } }
+              }
+            }
+          });
+        }
+      }
+
+      function renderAll() {
+        populateExamSelects();
+        renderHeaderAndPipeline();
+        renderUploadView();
+        renderLibraryView();
+        renderAnalyticsView();
+        renderIcons();
+      }
+
+      // =====================================================================
+      // 8. TOASTS & MODALS
+      // =====================================================================
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const colors = {
+          success: 'bg-emerald-700 text-white',
+          error: 'bg-rose-700 text-white',
+          warning: 'bg-amber-600 text-white',
+          info: 'bg-slate-900 text-white'
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium shadow-lg animate-fade-in ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 3600);
+      }
+
+      function openModal(id) {
+        const m = document.getElementById(id);
+        if (!m) return;
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+        renderIcons();
+      }
+
+      function closeModal(id) {
+        const m = document.getElementById(id);
+        if (!m) return;
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+
+      // =====================================================================
+      // 9. EXPORT UTILITIES
+      // =====================================================================
+      function downloadFile(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function exportFilteredCSV() {
+        const rows = getFilteredQuestions();
+        if (!rows.length) {
+          showToast('No questions to export.', 'warning');
+          return;
+        }
+        const esc = v => `"${String(v || '').replace(/"/g, '""')}"`;
+        const header = ['Exam Type', 'Subject', 'Chapter', 'Topic', 'Question', 'Options', 'Answer', 'Source PDF', 'Page', 'Revised'];
+        const lines = [header.map(esc).join(',')];
+        for (const q of rows) {
+          lines.push(
+            [
+              q.exam,
+              q.subject,
+              q.chapter,
+              q.topic,
+              q.text,
+              (q.options || []).join(' | '),
+              q.answer,
+              q.sourcePdf,
+              q.page,
+              q.revised ? 'Yes' : 'No'
+            ]
+              .map(esc)
+              .join(',')
+          );
+        }
+        downloadFile('PYQ_Vault_Sorted.csv', lines.join('\n'), 'text/csv;charset=utf-8');
+        showToast(`Exported ${rows.length} questions to CSV.`, 'success');
+      }
+
+      function loadDemoBatch(silent = false) {
+        let addedTotal = 0;
+        for (const b of DEMO_BATCHES) {
+          const res = ingestTextDocument({
+            sourceName: b.sourceName,
+            pageTexts: [{ page: 1, text: b.text }],
+            totalPages: 1,
+            examOverride: b.examOverride,
+            skipDuplicates: true
+          });
+          addedTotal += res.added;
+        }
+        renderAll();
+        if (!silent) {
+          if (addedTotal > 0) {
+            showToast(`Loaded ${addedTotal} sample PYQ questions across 3 exam types.`, 'success');
+          } else {
+            showToast('Demo PYQ questions are already in your vault.', 'info');
+          }
+        }
+      }
+
+      // =====================================================================
+      // 10. EVENT LISTENERS
+      // =====================================================================
+      document.getElementById('tab-upload').addEventListener('click', () => {
+        state.activeView = 'upload';
+        renderAll();
+      });
+      document.getElementById('tab-library').addEventListener('click', () => {
+        state.activeView = 'library';
+        renderAll();
+      });
+      document.getElementById('tab-analytics').addEventListener('click', () => {
+        state.activeView = 'analytics';
+        renderAll();
+      });
+      document.getElementById('btn-go-library').addEventListener('click', () => {
+        state.activeView = 'library';
+        renderAll();
+      });
+
+      // Drag & Drop + File Picker
+      const dropzone = document.getElementById('pdf-dropzone');
+      const fileInput = document.getElementById('pdf-file-input');
+
+      document.getElementById('btn-choose-pdfs').addEventListener('click', e => {
+        e.stopPropagation();
+        fileInput.click();
+      });
+      dropzone.addEventListener('click', () => fileInput.click());
+      dropzone.addEventListener('dragover', e => {
+        e.preventDefault();
+        dropzone.classList.add('dropzone-active');
+      });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dropzone-active'));
+      dropzone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropzone.classList.remove('dropzone-active');
+        if (e.dataTransfer && e.dataTransfer.files) {
+          handleFilesUpload(e.dataTransfer.files);
+        }
+      });
+      fileInput.addEventListener('change', e => {
+        if (e.target.files && e.target.files.length) {
+          handleFilesUpload(e.target.files);
+          e.target.value = '';
+        }
+      });
+
+      // Demo & Paste Text
+      document.getElementById('btn-load-demo').addEventListener('click', () => loadDemoBatch(false));
+      document.getElementById('btn-open-paste').addEventListener('click', () => openModal('modal-paste'));
+      document.getElementById('btn-process-paste').addEventListener('click', () => {
+        const text = document.getElementById('paste-textarea').value.trim();
+        const name = document.getElementById('paste-source-name').value.trim() || 'Pasted_PYQ.txt';
+        const override = document.getElementById('paste-exam-select').value;
+        if (!text) {
+          showToast('Please paste some PYQ text first.', 'warning');
+          return;
+        }
+        const res = ingestTextDocument({
+          sourceName: name,
+          pageTexts: [{ page: 1, text }],
+          totalPages: 1,
+          examOverride: override,
+          skipDuplicates: document.getElementById('toggle-dedupe').checked
+        });
+        document.getElementById('paste-textarea').value = '';
+        closeModal('modal-paste');
+        renderAll();
+        showToast(`Extracted & sorted ${res.added} questions into ${res.examDetected}.`, 'success');
+      });
+
+      // Close modal buttons
+      document.querySelectorAll('[data-close-modal]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
+      });
+
+      // Add Custom Exam
+      document.getElementById('btn-add-exam').addEventListener('click', () => openModal('modal-add-exam'));
+      document.getElementById('btn-confirm-add-exam').addEventListener('click', () => {
+        const name = document.getElementById('new-exam-name').value.trim();
+        const kws = document
+          .getElementById('new-exam-keywords')
+          .value.split(',')
+          .map(k => k.trim().toLowerCase())
+          .filter(Boolean);
+        if (!name) {
+          showToast('Enter an exam name first.', 'warning');
+          return;
+        }
+        if (state.exams.some(e => e.id.toLowerCase() === name.toLowerCase())) {
+          showToast('That exam type already exists.', 'warning');
+          return;
+        }
+        state.exams.splice(state.exams.length - 1, 0, {
+          id: name,
+          label: name,
+          color: 'indigo',
+          keywords: kws.length ? kws : [name.toLowerCase()]
+        });
+        saveState();
+        document.getElementById('new-exam-name').value = '';
+        document.getElementById('new-exam-keywords').value = '';
+        closeModal('modal-add-exam');
+        renderAll();
+        showToast(`Added Exam Type "${name}".`, 'success');
+      });
+
+      // Edit Question Save
+      document.getElementById('btn-save-edit').addEventListener('click', () => {
+        const id = document.getElementById('edit-q-id').value;
+        const q = state.questions.find(item => item.id === id);
+        if (!q) return;
+        q.exam = document.getElementById('edit-q-exam').value;
+        q.subject = document.getElementById('edit-q-subject').value.trim() || 'General Awareness';
+        q.chapter = document.getElementById('edit-q-chapter').value.trim() || 'Miscellaneous';
+        q.topic = document.getElementById('edit-q-topic').value.trim() || 'General';
+        q.text = document.getElementById('edit-q-text').value.trim() || q.text;
+        q.answer = document.getElementById('edit-q-answer').value.trim();
+        q.confidence = 'High';
+        saveState();
+        closeModal('modal-edit');
+        renderAll();
+        showToast('Question updated & moved to its new slot.', 'success');
+      });
+
+      // Clear All
+      document.getElementById('btn-clear-all').addEventListener('click', () => openModal('modal-clear'));
+      document.getElementById('btn-confirm-clear').addEventListener('click', () => {
+        state.questions = [];
+        state.pdfs = [];
+        state.filters = { exam: 'ALL', subject: null, chapter: null, topic: null, qfilter: 'all', search: '' };
+        saveState();
+        closeModal('modal-clear');
+        renderAll();
+        showToast('PYQ Vault cleared.', 'info');
+      });
+
+      // Export & Import JSON / CSV / Print
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        downloadFile(
+          'PYQ_Vault_Backup.json',
+          JSON.stringify({ exams: state.exams, pdfs: state.pdfs, questions: state.questions }, null, 2),
+          'application/json'
+        );
+        showToast('Backup saved as JSON.', 'success');
+      });
+
+      const importJsonInput = document.getElementById('input-import-json');
+      document.getElementById('btn-import-json').addEventListener('click', () => importJsonInput.click());
+      importJsonInput.addEventListener('change', async e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          if (Array.isArray(parsed.questions)) {
+            state.questions = parsed.questions;
+            if (Array.isArray(parsed.pdfs)) state.pdfs = parsed.pdfs;
+            if (Array.isArray(parsed.exams) && parsed.exams.length) state.exams = parsed.exams;
+            saveState();
+            renderAll();
+            showToast(`Restored ${state.questions.length} questions from backup.`, 'success');
+          } else {
+            showToast('Invalid backup file format.', 'error');
+          }
+        } catch (err) {
+          showToast('Could not read JSON backup.', 'error');
+        }
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-export-csv').addEventListener('click', exportFilteredCSV);
+      document.getElementById('btn-print-sheet').addEventListener('click', () => window.print());
+
+      // Library Search & Quick Filters
+      document.getElementById('library-search').addEventListener('input', e => {
+        state.filters.search = e.target.value;
+        renderLibraryView();
+        renderIcons();
+      });
+
+      document.querySelectorAll('.qfilter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.filters.qfilter = btn.getAttribute('data-qfilter');
+          renderLibraryView();
+          renderIcons();
+        });
+      });
+
+      document.getElementById('btn-reset-tree-filter').addEventListener('click', () => {
+        state.filters.subject = null;
+        state.filters.chapter = null;
+        state.filters.topic = null;
+        renderLibraryView();
+        renderIcons();
+      });
+
+      // Delegated Clicks (Exam Pills, Chapter Tree, Question Cards, Feed, Analytics Table)
+      document.addEventListener('click', e => {
+        // Select Exam Pill
+        const examBtn = e.target.closest('[data-select-exam]');
+        if (examBtn) {
+          state.filters.exam = examBtn.getAttribute('data-select-exam');
+          state.filters.subject = null;
+          state.filters.chapter = null;
+          state.filters.topic = null;
+          renderLibraryView();
+          renderIcons();
+          return;
+        }
+
+        // Toggle Subject Collapse
+        const tSubj = e.target.closest('[data-toggle-subj]');
+        if (tSubj) {
+          const s = tSubj.getAttribute('data-toggle-subj');
+          state.expandedSubjects[s] = state.expandedSubjects[s] === false ? true : false;
+          renderLibraryView();
+          renderIcons();
+          return;
+        }
+
+        // Toggle Chapter Collapse
+        const tChap = e.target.closest('[data-toggle-chap]');
+        if (tChap) {
+          const ck = tChap.getAttribute('data-toggle-chap');
+          state.expandedChapters[ck] = state.expandedChapters[ck] === false ? true : false;
+          renderLibraryView();
+          renderIcons();
+          return;
+        }
+
+        // Filter Subject
+        const fSubj = e.target.closest('[data-filter-subj]');
+        if (fSubj) {
+          state.filters.subject = fSubj.getAttribute('data-filter-subj');
+          state.filters.chapter = null;
+          state.filters.topic = null;
+          renderLibraryView();
+          renderIcons();
+          return;
+        }
+
+        // Filter Chapter
+        const fChap = e.target.closest('[data-filter-chap]');
+        if (fChap) {
+          const [s, c] = fChap.getAttribute('data-filter-chap').split('|||');
+          state.filters.subject = s;
+          state.filters.chapter = c;
+          state.filters.topic = null;
+          renderLibraryView();
+          renderIcons();
+          return;
+        }
+
+        // Filter Topic
+        const fTop = e.target.closest('[data-filter-topic]');
+        if (fTop) {
+          const [s, c, t] = fTop.getAttribute('data-filter-topic').split('|||');
+          state.filters.subject = s;
+          state.filters.chapter = c;
+          state.filters.topic = t;
+          renderLibraryView();
+          renderIcons();
+          return;
+        }
+
+        // Toggle Answer visibility
+        const ansBtn = e.target.closest('[data-toggle-ans]');
+        if (ansBtn) {
+          const id = ansBtn.getAttribute('data-toggle-ans');
+          const box = document.getElementById(`ans-${id}`);
+          if (box) {
+            const hidden = box.classList.toggle('hidden');
+            ansBtn.querySelector('span').textContent = hidden ? 'Show Answer' : 'Hide Answer';
+          }
+          return;
+        }
+
+        // Bookmark
+        const bmBtn = e.target.closest('[data-act-bookmark]');
+        if (bmBtn) {
+          const q = state.questions.find(x => x.id === bmBtn.getAttribute('data-act-bookmark'));
+          if (q) {
+            q.bookmarked = !q.bookmarked;
+            saveState();
+            renderLibraryView();
+            renderIcons();
+          }
+          return;
+        }
+
+        // Mark Revised
+        const revBtn = e.target.closest('[data-act-revise]');
+        if (revBtn) {
+          const q = state.questions.find(x => x.id === revBtn.getAttribute('data-act-revise'));
+          if (q) {
+            q.revised = !q.revised;
+            saveState();
+            renderLibraryView();
+            renderAnalyticsView();
+            renderIcons();
+          }
+          return;
+        }
+
+        // Edit Question
+        const editBtn = e.target.closest('[data-act-edit]');
+        if (editBtn) {
+          const q = state.questions.find(x => x.id === editBtn.getAttribute('data-act-edit'));
+          if (q) {
+            populateExamSelects();
+            document.getElementById('edit-q-id').value = q.id;
+            document.getElementById('edit-q-exam').value = q.exam;
+            document.getElementById('edit-q-subject').value = q.subject;
+            document.getElementById('edit-q-chapter').value = q.chapter;
+            document.getElementById('edit-q-topic').value = q.topic;
+            document.getElementById('edit-q-text').value = q.text;
+            document.getElementById('edit-q-answer').value = q.answer || '';
+            openModal('modal-edit');
+          }
+          return;
+        }
+
+        // Delete Question
+        const delBtn = e.target.closest('[data-act-delete]');
+        if (delBtn) {
+          const id = delBtn.getAttribute('data-act-delete');
+          state.questions = state.questions.filter(x => x.id !== id);
+          saveState();
+          renderAll();
+          showToast('Question removed.', 'info');
+          return;
+        }
+
+        // Jump from Live Feed to Library
+        const jumpQ = e.target.closest('[data-jump-q]');
+        if (jumpQ) {
+          const q = state.questions.find(x => x.id === jumpQ.getAttribute('data-jump-q'));
+          if (q) {
+            state.filters.exam = q.exam;
+            state.filters.subject = q.subject;
+            state.filters.chapter = q.chapter;
+            state.filters.topic = q.topic;
+            state.activeView = 'library';
+            renderAll();
+          }
+          return;
+        }
+
+        // Jump from Analytics Table to Library
+        const jumpChap = e.target.closest('[data-jump-chapter]');
+        if (jumpChap) {
+          const [ex, s, c] = jumpChap.getAttribute('data-jump-chapter').split('|||');
+          state.filters.exam = ex;
+          state.filters.subject = s;
+          state.filters.chapter = c;
+          state.filters.topic = null;
+          state.activeView = 'library';
+          renderAll();
+        }
+      });
+
+      // Mobile bottom bar & PWA Install handlers
+      let deferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', e => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        const pwaBtn = document.getElementById('btn-trigger-pwa-install');
+        if (pwaBtn) pwaBtn.classList.remove('hidden');
+      });
+
+      document.getElementById('mob-tab-upload').addEventListener('click', () => {
+        state.activeView = 'upload';
+        renderAll();
+      });
+      document.getElementById('mob-tab-library').addEventListener('click', () => {
+        state.activeView = 'library';
+        renderAll();
+      });
+      document.getElementById('mob-tab-analytics').addEventListener('click', () => {
+        state.activeView = 'analytics';
+        renderAll();
+      });
+      document.getElementById('btn-install-app').addEventListener('click', () => openModal('modal-install'));
+      document.getElementById('mob-btn-install').addEventListener('click', () => openModal('modal-install'));
+      document.getElementById('btn-trigger-pwa-install').addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        document.getElementById('btn-trigger-pwa-install').classList.add('hidden');
+        closeModal('modal-install');
+      });
+
+      // =====================================================================
+      // 11. INITIALIZE
+      // =====================================================================
+      const hadSaved = loadState();
+      if (!hadSaved && state.questions.length === 0) {
+        loadDemoBatch(true);
+      } else {
+        renderAll();
+      }
+    })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
